@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoginGuard</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --muted:#5f6b7a; --line:#dfe3e8;
+          --green:#1b7f4b; --amber:#b26a00; --red:#b3261e; --accent:#1f4fd8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14181d; --card:#1c222a; --ink:#e8ecf1; --muted:#9aa6b4; --line:#2c353f;
+            --green:#4cc38a; --amber:#f0b04a; --red:#ff7b72; --accent:#7aa2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { margin:0 0 4px; font-size:24px; }
+  p.sub { margin:0 0 20px; color:var(--muted); }
+  .grid { display:grid; gap:16px; grid-template-columns:1fr; }
+  @media (min-width:800px) { .grid { grid-template-columns:1fr 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 3px; }
+  input { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px;
+          background:transparent; color:var(--ink); font:inherit; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:6px; }
+  button { font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--line);
+           background:transparent; color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; margin-top:16px; }
+  h2 { margin:0 0 8px; font-size:16px; }
+  .badge { display:inline-block; padding:4px 12px; border-radius:999px; font-weight:600; color:#fff; }
+  .allow { background:var(--green); } .require_mfa { background:var(--amber); } .block_and_verify { background:var(--red); }
+  .score { font-size:34px; font-weight:700; margin:8px 0; }
+  ul { padding-left:18px; margin:8px 0; }
+  .sev { font-weight:600; } .critical,.high { color:var(--red); } .medium { color:var(--amber); } .low { color:var(--muted); }
+  .muted { color:var(--muted); font-size:13px; }
+  pre { background:transparent; border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>LoginGuard</h1>
+  <p class="sub">Login-Anomalie-Detektor: Formular senden, die API unter <code>/check-login</code> bewertet den Login.</p>
+  <div class="grid">
+    <section class="card">
+      <h2>Login-Daten</h2>
+      <div class="presets">
+        <button type="button" data-preset="normal">Normaler Login</button>
+        <button type="button" data-preset="travel">Impossible Travel</button>
+        <button type="button" data-preset="brute">Viele Fehlversuche</button>
+      </div>
+      <form id="f">
+        <div class="row">
+          <div><label for="user_id">Benutzer-ID</label><input id="user_id" required></div>
+          <div><label for="ip_address">IP-Adresse</label><input id="ip_address" required></div>
+        </div>
+        <div class="row">
+          <div><label for="login_time">Login-Zeit (ISO 8601)</label><input id="login_time" required></div>
+          <div><label for="country">Land</label><input id="country" required></div>
+        </div>
+        <div class="row">
+          <div><label for="device">Gerät</label><input id="device" required></div>
+          <div><label for="failed_attempts">Fehlversuche</label><input id="failed_attempts" type="number" min="0" value="0"></div>
+        </div>
+        <label for="known_devices">Bekannte Geräte (Komma-getrennt)</label><input id="known_devices">
+        <div class="row">
+          <div><label for="prev_time">Vorheriger Login (Zeit)</label><input id="prev_time"></div>
+          <div><label for="prev_country">Vorheriger Login (Land)</label><input id="prev_country"></div>
+        </div>
+        <button class="primary" type="submit">Prüfen</button>
+      </form>
+    </section>
+    <section class="card" id="out">
+      <h2>Ergebnis</h2>
+      <p class="muted">Noch keine Prüfung durchgeführt.</p>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const iso = minAgo => new Date(Date.now() - minAgo * 60000).toISOString().replace(/\.\d+Z$/, "Z");
+
+const presets = {
+  normal: () => ({ user_id:"U-1001", ip_address:"85.5.20.14", login_time:iso(0), country:"Switzerland",
+    device:"device-11c4", failed_attempts:0, known_devices:"device-11c4, device-77f0",
+    prev_time:iso(60*20), prev_country:"Switzerland" }),
+  travel: () => ({ user_id:"U-4521", ip_address:"185.23.44.12", login_time:iso(0), country:"Singapore",
+    device:"device-88a2", failed_attempts:0, known_devices:"device-11c4, device-77f0",
+    prev_time:iso(10), prev_country:"Switzerland" }),
+  brute: () => ({ user_id:"U-2210", ip_address:"203.0.113.77", login_time:iso(0), country:"Germany",
+    device:"device-11c4", failed_attempts:7, known_devices:"device-11c4",
+    prev_time:iso(60*5), prev_country:"Germany" }),
+};
+function fill(p) { for (const [k, v] of Object.entries(p)) $(k).value = v; }
+document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => fill(presets[b.dataset.preset]()));
+fill(presets.normal());
+
+function payload() {
+  const body = {
+    user_id: $("user_id").value.trim(), login_time: $("login_time").value.trim(),
+    ip_address: $("ip_address").value.trim(), country: $("country").value.trim(),
+    device: $("device").value.trim(), failed_attempts: Number($("failed_attempts").value || 0),
+    known_devices: $("known_devices").value.split(",").map(s => s.trim()).filter(Boolean),
+  };
+  if ($("prev_time").value.trim() && $("prev_country").value.trim())
+    body.previous_login = { login_time: $("prev_time").value.trim(), country: $("prev_country").value.trim() };
+  return body;
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function render(res, body, status) {
+  const out = $("out");
+  if (status !== 200) {
+    out.innerHTML = `<h2>Fehler (${status})</h2><pre>${esc(JSON.stringify(res, null, 2))}</pre>`;
+    return;
+  }
+  const reasons = res.reasons.length
+    ? "<ul>" + res.reasons.map(r => `<li><span class="sev ${esc(r.severity)}">${esc(r.severity)}</span> · ${esc(r.type)}<br><span class="muted">${esc(r.detail)}</span></li>`).join("") + "</ul>"
+    : '<p class="muted">Keine Auffälligkeiten gefunden.</p>';
+  out.innerHTML = `<h2>Ergebnis</h2>
+    <span class="badge ${esc(res.recommended_action)}">${esc(res.recommended_action)}</span>
+    <div class="score">${res.risk_score.toFixed(2)} <span class="muted">Risikoscore</span></div>
+    ${reasons}
+    <details><summary class="muted">Request / Response (JSON)</summary>
+      <pre>${esc(JSON.stringify(body, null, 2))}</pre><pre>${esc(JSON.stringify(res, null, 2))}</pre></details>`;
+}
+
+$("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = payload();
+  try {
+    const r = await fetch("/check-login", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+    render(await r.json(), body, r.status);
+  } catch (err) {
+    $("out").innerHTML = `<h2>Fehler</h2><p>API nicht erreichbar: ${esc(err.message)}</p>`;
+  }
+});
+</script>
+</body>
+</html>
