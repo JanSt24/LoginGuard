@@ -48,6 +48,9 @@
         <button type="button" data-preset="normal">Normaler Login</button>
         <button type="button" data-preset="travel">Impossible Travel</button>
         <button type="button" data-preset="brute">Viele Fehlversuche</button>
+        <button type="button" data-preset="flight">Langstreckenflug</button>
+        <button type="button" data-preset="worst">Worst Case</button>
+        <button type="button" data-preset="badip">Ungültige IP</button>
       </div>
       <form id="f">
         <div class="row">
@@ -90,6 +93,15 @@ const presets = {
   brute: () => ({ user_id:"U-2210", ip_address:"203.0.113.77", login_time:iso(0), country:"Germany",
     device:"device-11c4", failed_attempts:7, known_devices:"device-11c4",
     prev_time:iso(60*5), prev_country:"Germany" }),
+  flight: () => ({ user_id:"U-4521", ip_address:"185.23.44.12", login_time:iso(0), country:"Singapore",
+    device:"device-11c4", failed_attempts:0, known_devices:"device-11c4, device-77f0",
+    prev_time:iso(60*15), prev_country:"Switzerland" }),
+  worst: () => ({ user_id:"U-4521", ip_address:"177.12.9.40", login_time:iso(0), country:"Brazil",
+    device:"device-99zz", failed_attempts:7, known_devices:"device-11c4, device-77f0",
+    prev_time:iso(10), prev_country:"Switzerland" }),
+  badip: () => ({ user_id:"U-1001", ip_address:"999.1.1.1", login_time:iso(0), country:"Switzerland",
+    device:"device-11c4", failed_attempts:0, known_devices:"device-11c4",
+    prev_time:iso(60*20), prev_country:"Switzerland" }),
 };
 function fill(p) { for (const [k, v] of Object.entries(p)) $(k).value = v; }
 document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => fill(presets[b.dataset.preset]()));
